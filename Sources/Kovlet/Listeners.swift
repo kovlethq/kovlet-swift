@@ -105,11 +105,3 @@ final class DeviceCodeBridge: DeviceCodeListener, @unchecked Sendable {
         handler(code)
     }
 }
-
-final class UrlBridge: UrlListener, @unchecked Sendable {
-    private let handler: @Sendable (URL) -> Void
-    init(_ handler: @escaping @Sendable (URL) -> Void) { self.handler = handler }
-    func onUrl(url: String) {
-        if let u = URL(string: url) { handler(u) }
-    }
-}

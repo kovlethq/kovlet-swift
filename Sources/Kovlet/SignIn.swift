@@ -7,7 +7,7 @@ import UIKit
 import AppKit
 #endif
 
-/// How to sign in (ADR 0018). Every flow sends this device's key, so the
+/// How to sign in. Every flow sends this device's key, so the
 /// session is bound to the device and refreshes itself.
 public struct SignInMethod: Sendable {
     enum Kind: Sendable {
@@ -23,7 +23,7 @@ public struct SignInMethod: Sendable {
     ///
     /// The redirect URI is `<callbackScheme>:<path>`, e.g.
     /// `com.example.todos:/kovlet/callback`. Kovlet only accepts reverse-DNS
-    /// private-use schemes (they must contain a dot, ADR 0018 §5). Register
+    /// private-use schemes (they must contain a dot). Register
     /// nothing in Info.plist: `ASWebAuthenticationSession` catches the redirect.
     ///
     /// - Parameter prefersEphemeralSession: don't share cookies with Safari
@@ -47,6 +47,38 @@ public struct SignInMethod: Sendable {
     /// A Machine Auth Key (`kvm_…`) for unattended use.
     public static func machineKey(_ machineKey: String, clientId: String) -> SignInMethod {
         SignInMethod(kind: .machineKey(machineKey, clientId: clientId))
+    }
+
+    /// `.webAuthentication` with the app's bundle id (lowercased) as the
+    /// callback scheme, or nil without a reverse-DNS bundle id.
+    static var `default`: SignInMethod? {
+        guard let id = Bundle.main.bundleIdentifier?.lowercased(), id.contains("."),
+              id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-" || $0 == "+") })
+        else { return nil }
+        return .webAuthentication(callbackScheme: id)
+    }
+}
+
+/// Runs the client's `SignInMethod` when the core signs in by itself (the
+/// first data call) or on `signIn()`.
+final class SignInBridge: ForeignSignIn, @unchecked Sendable {
+    private weak var client: KovletClient?
+    private let method: SignInMethod
+
+    init(client: KovletClient, method: SignInMethod) {
+        self.client = client
+        self.method = method
+    }
+
+    func signIn() async throws {
+        guard let client else {
+            throw KovletClientError(code: "cancelled", message: "The Kovlet client was closed.").ffi
+        }
+        do {
+            _ = try await client.signIn(method)
+        } catch {
+            throw KovletClientError.wrap(error, code: "authorization_failed").ffi
+        }
     }
 }
 

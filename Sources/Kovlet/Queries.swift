@@ -2,7 +2,7 @@ import Foundation
 import KovletFFI
 
 extension Space {
-    /// Subscribes to a query (protocol 2, PROTOCOL.md §17.5):
+    /// Subscribes to a query (https://kovlet.com/docs/protocol §17.5):
     ///
     ///     let open = try space.subscribe(["todos": ["$": ["where": ["done": false], "limit": 50], "owner": [:]]])
     ///     for await result in open.results() { self.todos = result.data["todos"] ?? [] }
@@ -38,11 +38,13 @@ extension Space {
         return try JSONCoding.decode(JSONValue.self, from: json)
     }
 
-    /// Writes rows all or nothing (ADR 0021 §6): the server validates and
+    /// Writes rows all or nothing: the server validates and
     /// applies them together, or rejects them together. They apply locally at
     /// once; if the server rejects the batch, every write rolls back as one
     /// unit (with queued writes to rows it created), `settled()` throws, and
-    /// `Event.transaction` reports it. Needs protocol 2.
+    /// `Event.transaction` reports it. Needs a server that advertises atomic
+    /// batches (`welcome.features.atomic`); otherwise it is rejected with
+    /// `unsupported_protocol`.
     @discardableResult
     public func transact(_ writes: [Write]) throws -> Transaction {
         let json = try JSONCoding.encode(writes.map(\.json))

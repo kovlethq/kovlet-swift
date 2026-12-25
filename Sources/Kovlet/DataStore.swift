@@ -1,7 +1,7 @@
 import Foundation
 import KovletFFI
 
-/// The app's own store (ADR 0017 §2). Pass one to `KovletClient.open(_:tables:store:)`
+/// The app's own store. Pass one to `KovletClient.open(_:tables:store:)`
 /// and keep reading from your own database (GRDB, Core Data, SQLite, …).
 ///
 /// The contract:
@@ -25,7 +25,7 @@ public protocol KovletDataStore: AnyObject, Sendable {
 /// A batch of changes for one space, applied in order.
 public struct ChangeBatch: Codable, Sendable, Equatable {
     public enum Origin: String, Codable, Sendable {
-        /// Ops from other clients (or this client's own ops replayed in a delta).
+        /// Ops from other clients (or this client's own writes, in a resumed result).
         case remote
         /// This client's own write (write-through), or its replay after a crash.
         case local

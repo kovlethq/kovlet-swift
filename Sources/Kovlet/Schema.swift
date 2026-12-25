@@ -42,7 +42,7 @@ public struct ColumnType: Sendable, Equatable {
     }
 }
 
-/// A table the app declares when it opens a space (`hello.schema`).
+/// A table the app declares when it opens a space (`subscribe.schema`).
 ///
 ///     TableSchema("todos", ["title": .string, "done": .boolean])
 ///

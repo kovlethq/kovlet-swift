@@ -2,7 +2,7 @@ import Foundation
 import KovletFFI
 import Security
 
-/// Generic-password Keychain items, `…AfterFirstUnlockThisDeviceOnly` (ADR 0018 §2):
+/// Generic-password Keychain items, `…AfterFirstUnlockThisDeviceOnly`:
 /// readable by background sync after the first unlock, never restored to another device.
 struct KeychainItems: Sendable {
     let service: String
@@ -74,15 +74,27 @@ struct KeychainItems: Sendable {
         return KovletClientError(code: "storage", message: "Keychain \(op) failed: \(text)", details: ["os_status": .number(Double(status))])
     }
 
-    /// `<bundle id>.kovlet`, or `kovlet.<app name>` outside an app bundle.
-    static func defaultService(appName: String) -> String {
-        if let id = Bundle.main.bundleIdentifier, !id.isEmpty { return id + ".kovlet" }
-        return "kovlet." + appName
+    /// `<bundle id>.kovlet`, or `kovlet.<app name>` outside an app bundle, for
+    /// the default API URL; any other `baseURL` appends `@<host:port>`, so
+    /// sign-ins to different servers stay apart.
+    static func defaultService(appName: String, baseURL: URL?) -> String {
+        defaultService(appName: appName, baseURL: baseURL, bundleIdentifier: Bundle.main.bundleIdentifier)
+    }
+
+    static func defaultService(appName: String, baseURL: URL?, bundleIdentifier: String?) -> String {
+        let base: String
+        if let id = bundleIdentifier, !id.isEmpty {
+            base = id + ".kovlet"
+        } else {
+            base = "kovlet." + appName
+        }
+        return base + ServerKey.suffix(baseURL?.absoluteString)
     }
 }
 
 /// Keeps the core's secrets (session and refresh tokens, the client ID) in the
-/// Keychain as generic passwords: service `<bundle id>.kovlet`, account = the
+/// Keychain as generic passwords: service `<bundle id>.kovlet` (plus
+/// `@<host:port>` for a server other than the default API URL), account = the
 /// core's key, accessible after first unlock, this device only.
 public final class KeychainSecretStore: ForeignSecretStore, @unchecked Sendable {
     private let items: KeychainItems

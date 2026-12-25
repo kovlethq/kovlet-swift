@@ -61,7 +61,7 @@ extension JSONValue: ExpressibleByNilLiteral, ExpressibleByBooleanLiteral, Expre
     }
 }
 
-/// JSON helpers for the FFI boundary, which carries JSON strings (ADR 0017 §1).
+/// JSON helpers for the FFI boundary, which carries JSON strings.
 enum JSONCoding {
     /// Decodes row types: `datetime` columns arrive as ISO 8601 strings (with or
     /// without fractional seconds) or as milliseconds since the epoch.

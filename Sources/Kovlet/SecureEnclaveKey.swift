@@ -3,7 +3,7 @@ import Foundation
 import KovletFFI
 import Security
 
-/// The device key (ADR 0006 / ADR 0018 §2): a P-256 signing key that never
+/// The device key: a P-256 signing key that never
 /// leaves this device.
 ///
 /// - With a Secure Enclave (iPhone, iPad, Apple silicon and T2 Macs), the key
@@ -39,7 +39,8 @@ public final class SecureEnclaveKey: ForeignDeviceKey, @unchecked Sendable {
     /// Loads the key from the Keychain, or creates and stores a new one.
     ///
     /// - Parameters:
-    ///   - service: the Keychain service; `KovletClient` uses `<bundle id>.kovlet`.
+    ///   - service: the Keychain service; `KovletClient` uses `<bundle id>.kovlet`
+    ///     (`<bundle id>.kovlet@<host:port>` for a server other than the default).
     ///   - account: the Keychain account for the key blob.
     ///   - useSecureEnclave: default `SecureEnclave.isAvailable`.
     public init(service: String, account: String = "kovlet.device-key", useSecureEnclave: Bool = SecureEnclave.isAvailable) throws {

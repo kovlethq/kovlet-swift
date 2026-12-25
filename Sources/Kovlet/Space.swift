@@ -20,7 +20,7 @@ public final class Space: @unchecked Sendable {
     ///
     /// Reads and `observe()` need the built-in store (no `store:` in `open`).
     public func table<Row: Codable & Identifiable>(_ name: String, as type: Row.Type = Row.self) -> KovletTable<Row> where Row.ID == String {
-        KovletTable(space: inner, name: name)
+        KovletTable(backend: .space(inner), name: name)
     }
 
     /// This space's status.
@@ -35,14 +35,23 @@ public final class Space: @unchecked Sendable {
     public var files: Files { Files(space: inner) }
 }
 
-/// A typed table of an open space (named `KovletTable` so it never clashes with SwiftUI's `Table`).
+/// A typed table (named `KovletTable` so it never clashes with SwiftUI's
+/// `Table`): `kovlet.table("todos", as: Todo.self)`, or `space.table(...)`
+/// of an open space.
 public struct KovletTable<Row: Codable & Identifiable>: @unchecked Sendable where Row.ID == String {
-    let space: KovletFFI.KovletSpace
+    enum Backend {
+        /// A table of a `DataSpace`, bound on the server (works before sign-in).
+        case bound(KovletFFI.KovletTable, KovletClient)
+        /// A table of an open `Space`.
+        case space(KovletFFI.KovletSpace)
+    }
+
+    let backend: Backend
     public let name: String
 
-    /// Inserts the row or updates its fields. Optional properties that are `nil`
-    /// are left out of the JSON, so they don't clear a field: use
-    /// `update(_:fields:)` with `.null` for that.
+    /// Inserts the row or updates its fields; `row.id` is the row key.
+    /// Optional properties that are `nil` are left out of the JSON, so they
+    /// don't clear a field: use `update(_:fields:)` with `.null` for that.
     public func upsert(_ row: Row) throws {
         var fields = try JSONCoding.decode([String: JSONValue].self, from: JSONCoding.encode(row))
         fields.removeValue(forKey: "id")
@@ -51,38 +60,70 @@ public struct KovletTable<Row: Codable & Identifiable>: @unchecked Sendable wher
 
     /// Writes only these fields (a patch). `.null` empties a field.
     public func update(_ id: String, fields: [String: JSONValue]) throws {
-        let json = try JSONCoding.encode(fields)
-        try ffiCall { try space.upsert(table: name, id: id, fieldsJson: json) }
+        switch backend {
+        case let .bound(table, _):
+            var row = fields
+            row["id"] = .string(id)
+            let json = try JSONCoding.encode(row)
+            _ = try ffiCall { try table.insert(rowJson: json) }
+        case let .space(space):
+            let json = try JSONCoding.encode(fields)
+            try ffiCall { try space.upsert(table: name, id: id, fieldsJson: json) }
+        }
+    }
+
+    /// Writes a new row with a random row key (a UUIDv7) and returns the key.
+    @discardableResult
+    public func insert(fields: [String: JSONValue]) throws -> String {
+        switch backend {
+        case let .bound(table, _):
+            var row = fields
+            row.removeValue(forKey: "id")
+            let json = try JSONCoding.encode(row)
+            return try ffiCall { try table.insert(rowJson: json) }
+        case .space:
+            let id = UUID().uuidString.lowercased()
+            try update(id, fields: fields)
+            return id
+        }
     }
 
     /// Moves the row to the trash (Kovlet deletes are soft).
     public func delete(_ id: String) throws {
-        try ffiCall { try space.delete(table: name, id: id) }
+        switch backend {
+        case let .bound(table, _): try ffiCall { try table.delete(id: id) }
+        case let .space(space): try ffiCall { try space.delete(table: name, id: id) }
+        }
     }
 
-    /// Takes the row out of the trash.
-    public func restore(_ id: String) throws {
-        try ffiCall { try space.restore(table: name, id: id) }
-    }
-
-    /// Live rows (built-in store), ordered by id. Rows that don't decode as `Row` are skipped.
+    /// Live rows, ordered by row key. Rows that don't decode as `Row` are skipped.
+    /// A table of an open space reads the built-in store.
     public func all() throws -> [Row] {
-        let json = try ffiCall { try space.rows(table: name) }
+        let json: String
+        switch backend {
+        case let .bound(table, _): json = try ffiCall { try table.rows() }
+        case let .space(space): json = try ffiCall { try space.rows(table: name) }
+        }
         return try KovletTable.decodeRows(json)
     }
 
-    /// One row, trashed or not (built-in store).
+    /// One row, or nil. A table of an open space includes trashed rows.
     public func get(_ id: String) throws -> Row? {
-        guard let json = try ffiCall({ try space.get(table: name, id: id) }) else { return nil }
+        let json: String?
+        switch backend {
+        case let .bound(table, _): json = try ffiCall { try table.get(id: id) }
+        case let .space(space): json = try ffiCall { try space.get(table: name, id: id) }
+        }
+        guard let json else { return nil }
         return try JSONCoding.decode(Row.self, from: json)
     }
 
-    /// The live rows now and after every change (built-in store). Stop by
-    /// cancelling the task that iterates it.
+    /// The live rows now and after every change. Stop by cancelling the task
+    /// that iterates it.
     ///
     ///     Task { for await rows in todos.observe() { self.todos = rows } }
     public func observe() -> AsyncStream<[Row]> {
-        let (space, name) = (space, name)
+        let (backend, name) = (backend, name)
         return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let listener = RowsBridge { json in
                 do {
@@ -92,7 +133,11 @@ public struct KovletTable<Row: Codable & Identifiable>: @unchecked Sendable wher
                 }
             }
             do {
-                let subscription = try space.observe(table: name, listener: listener)
+                let subscription: KovletSubscription
+                switch backend {
+                case let .bound(table, _): subscription = try table.live(listener: listener)
+                case let .space(space): subscription = try space.observe(table: name, listener: listener)
+                }
                 continuation.onTermination = { _ in subscription.cancel() }
             } catch {
                 kovletLog.error("Kovlet: observe \(name, privacy: .public) failed: \(String(describing: error), privacy: .public)")

@@ -422,22 +422,6 @@ fileprivate struct FfiConverterUInt16: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
-    typealias FfiType = UInt32
-    typealias SwiftType = UInt32
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt32 {
-        return try lift(readInt(&buf))
-    }
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(value))
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
     typealias FfiType = UInt64
     typealias SwiftType = UInt64
@@ -941,7 +925,7 @@ public func FfiConverterTypeDeviceCodeListener_lower(_ value: DeviceCodeListener
 
 
 /**
- * The app's store (ADR 0017 §2). `batch_json` is a `ChangeBatch`. Throw to
+ * The app's store. `batch_json` is a `ChangeBatch`. Throw to
  * retry later: the space pauses and the cursor does not move.
  */
 public protocol ForeignDataStore: AnyObject, Sendable {
@@ -950,7 +934,7 @@ public protocol ForeignDataStore: AnyObject, Sendable {
     
 }
 /**
- * The app's store (ADR 0017 §2). `batch_json` is a `ChangeBatch`. Throw to
+ * The app's store. `batch_json` is a `ChangeBatch`. Throw to
  * retry later: the space pauses and the cursor does not move.
  */
 open class ForeignDataStoreImpl: ForeignDataStore, @unchecked Sendable {
@@ -1635,6 +1619,218 @@ public func FfiConverterTypeForeignSecretStore_lower(_ value: ForeignSecretStore
 
 
 /**
+ * The app's sign-in (ASWebAuthenticationSession, a Custom Tab, a device
+ * code screen), which the core runs on the first call that needs the
+ * server (ADR 0045 §5) and on `sign_in`. It signs the client in itself,
+ * with `pkce_begin` / `pkce_finish` or a `sign_in_*` call, and returns once
+ * it has; throw when the person cancels.
+ */
+public protocol ForeignSignIn: AnyObject, Sendable {
+    
+    func signIn() async throws 
+    
+}
+/**
+ * The app's sign-in (ASWebAuthenticationSession, a Custom Tab, a device
+ * code screen), which the core runs on the first call that needs the
+ * server (ADR 0045 §5) and on `sign_in`. It signs the client in itself,
+ * with `pkce_begin` / `pkce_finish` or a `sign_in_*` call, and returns once
+ * it has; throw when the person cancels.
+ */
+open class ForeignSignInImpl: ForeignSignIn, @unchecked Sendable {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_kovlet_ffi_fn_clone_foreignsignin(self.pointer, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_kovlet_ffi_fn_free_foreignsignin(pointer, $0) }
+    }
+
+    
+
+    
+open func signIn()async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_kovlet_ffi_fn_method_foreignsignin_sign_in(
+                    self.uniffiClonePointer()
+                    
+                )
+            },
+            pollFunc: ffi_kovlet_ffi_rust_future_poll_void,
+            completeFunc: ffi_kovlet_ffi_rust_future_complete_void,
+            freeFunc: ffi_kovlet_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeKovletError_lift
+        )
+}
+    
+
+}
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceForeignSignIn {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // This creates 1-element array, since this seems to be the only way to construct a const
+    // pointer that we can pass to the Rust code.
+    static let vtable: [UniffiVTableCallbackInterfaceForeignSignIn] = [UniffiVTableCallbackInterfaceForeignSignIn(
+        signIn: { (
+            uniffiHandle: UInt64,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteVoid,
+            uniffiCallbackData: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<UniffiForeignFuture>
+        ) in
+            let makeCall = {
+                () async throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeForeignSignIn.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.signIn(
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ()) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureStructVoid(
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureStructVoid(
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            let uniffiForeignFuture = uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeKovletError_lower
+            )
+            uniffiOutReturn.pointee = uniffiForeignFuture
+        },
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            let result = try? FfiConverterTypeForeignSignIn.handleMap.remove(handle: uniffiHandle)
+            if result == nil {
+                print("Uniffi callback interface ForeignSignIn: handle missing in uniffiFree")
+            }
+        }
+    )]
+}
+
+private func uniffiCallbackInitForeignSignIn() {
+    uniffi_kovlet_ffi_fn_init_callback_vtable_foreignsignin(UniffiCallbackInterfaceForeignSignIn.vtable)
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeForeignSignIn: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<ForeignSignIn>()
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = ForeignSignIn
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> ForeignSignIn {
+        return ForeignSignInImpl(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: ForeignSignIn) -> UnsafeMutableRawPointer {
+        guard let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: handleMap.insert(obj: value))) else {
+            fatalError("Cast to UnsafeMutableRawPointer failed")
+        }
+        return ptr
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ForeignSignIn {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: ForeignSignIn, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeForeignSignIn_lift(_ pointer: UnsafeMutableRawPointer) throws -> ForeignSignIn {
+    return try FfiConverterTypeForeignSignIn.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeForeignSignIn_lower(_ value: ForeignSignIn) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeForeignSignIn.lower(value)
+}
+
+
+
+
+
+
+/**
  * An open foreign WebSocket.
  */
 public protocol ForeignSocket: AnyObject, Sendable {
@@ -2110,20 +2306,25 @@ public func FfiConverterTypeForeignTransport_lower(_ value: ForeignTransport) ->
 public protocol KovletClientProtocol: AnyObject, Sendable {
     
     /**
-     * End-user sign-in for one space and app (ADR 0021 §2).
+     * The person's default space.
+     */
+    func defaultSpace()  -> KovletDataSpace
+    
+    /**
+     * End-user sign-in for one space and app.
      */
     func endUsers(spaceId: String, appId: String)  -> KovletEndUsers
     
     func isSignedIn()  -> Bool
     
     /**
-     * Opens a space. `tables_json` is `{"todos": {"columns": {...}, "order": [...]}}`.
+     * Opens a space by id (lower level than `space(name).open(store)`). `tables_json` is `{"todos": {"columns": {...}, "order": [...]}}`.
      * With `store`, changes go to the app's own database; without, to the built-in store.
      */
     func `open`(spaceId: String, tablesJson: String, store: ForeignDataStore?) throws  -> KovletSpace
     
     /**
-     * Opens a space as a partial replica (protocol 2): the store holds only
+     * Opens a space as a partial replica: the store holds only
      * the rows of the queries the app subscribes to (`KovletSpace::subscribe`).
      */
     func openQuery(spaceId: String, tablesJson: String, store: ForeignDataStore?) throws  -> KovletSpace
@@ -2162,9 +2363,23 @@ public protocol KovletClientProtocol: AnyObject, Sendable {
     func setListener(listener: ClientListener) 
     
     /**
+     * Sets the sign-in the core runs by itself on the first call that needs
+     * the server, and on `sign_in`. Without one, the core's default: the
+     * system browser on desktops, else a device code on stderr.
+     */
+    func setSignIn(flow: ForeignSignIn) 
+    
+    /**
+     * Signs in with the flow from `set_sign_in`, joining a sign-in in
+     * progress, and returns the session JSON. Optional: the first call
+     * that needs the server signs in by itself.
+     */
+    func signIn() async throws  -> String
+    
+    /**
      * The device flow. `listener` gets the code to show; resolves once approved.
      */
-    func signInDevice(listener: DeviceCodeListener, machineName: String?, spaceName: String?) async throws  -> String
+    func signInDevice(listener: DeviceCodeListener, machineName: String?) async throws  -> String
     
     func signInMachineKey(machineKey: String, clientId: String) async throws  -> String
     
@@ -2175,20 +2390,16 @@ public protocol KovletClientProtocol: AnyObject, Sendable {
     
     func signOut() async throws 
     
-    func spacesCreate(name: String, slug: String?) async throws  -> String
-    
-    func spacesFindOrCreate(name: String) async throws  -> String
+    /**
+     * The person's space this app means by `name`, bound on the server
+     * and created on first use.
+     */
+    func space(name: String)  -> KovletDataSpace
     
     /**
-     * `{"spaces": [...], "requestable", "can_create"}`.
+     * `{"spaces": [...], "offline"?}`.
      */
     func spacesList() async throws  -> String
-    
-    /**
-     * `asks_json`: `[{"role": "editor", "suggested_name": "Work"}]`. Resolves
-     * with `{"status", "spaces"}` once the user decides.
-     */
-    func spacesRequestAccess(asksJson: String, listener: UrlListener) async throws  -> String
     
     func statusJson()  -> String
     
@@ -2196,6 +2407,11 @@ public protocol KovletClientProtocol: AnyObject, Sendable {
      * A background slot: catch up and flush until `deadline_ms`. Returns `{"completed", "status"}`.
      */
     func syncOnce(deadlineMs: UInt64) async  -> String
+    
+    /**
+     * A table in the person's default space. Works before sign-in.
+     */
+    func table(name: String)  -> KovletTable
     
 }
 /**
@@ -2265,7 +2481,17 @@ public convenience init(config: ClientConfig, secrets: ForeignSecretStore?, devi
 
     
     /**
-     * End-user sign-in for one space and app (ADR 0021 §2).
+     * The person's default space.
+     */
+open func defaultSpace() -> KovletDataSpace  {
+    return try!  FfiConverterTypeKovletDataSpace_lift(try! rustCall() {
+    uniffi_kovlet_ffi_fn_method_kovletclient_default_space(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * End-user sign-in for one space and app.
      */
 open func endUsers(spaceId: String, appId: String) -> KovletEndUsers  {
     return try!  FfiConverterTypeKovletEndUsers_lift(try! rustCall() {
@@ -2284,7 +2510,7 @@ open func isSignedIn() -> Bool  {
 }
     
     /**
-     * Opens a space. `tables_json` is `{"todos": {"columns": {...}, "order": [...]}}`.
+     * Opens a space by id (lower level than `space(name).open(store)`). `tables_json` is `{"todos": {"columns": {...}, "order": [...]}}`.
      * With `store`, changes go to the app's own database; without, to the built-in store.
      */
 open func `open`(spaceId: String, tablesJson: String, store: ForeignDataStore?)throws  -> KovletSpace  {
@@ -2298,7 +2524,7 @@ open func `open`(spaceId: String, tablesJson: String, store: ForeignDataStore?)t
 }
     
     /**
-     * Opens a space as a partial replica (protocol 2): the store holds only
+     * Opens a space as a partial replica: the store holds only
      * the rows of the queries the app subscribes to (`KovletSpace::subscribe`).
      */
 open func openQuery(spaceId: String, tablesJson: String, store: ForeignDataStore?)throws  -> KovletSpace  {
@@ -2400,15 +2626,49 @@ open func setListener(listener: ClientListener)  {try! rustCall() {
 }
     
     /**
+     * Sets the sign-in the core runs by itself on the first call that needs
+     * the server, and on `sign_in`. Without one, the core's default: the
+     * system browser on desktops, else a device code on stderr.
+     */
+open func setSignIn(flow: ForeignSignIn)  {try! rustCall() {
+    uniffi_kovlet_ffi_fn_method_kovletclient_set_sign_in(self.uniffiClonePointer(),
+        FfiConverterTypeForeignSignIn_lower(flow),$0
+    )
+}
+}
+    
+    /**
+     * Signs in with the flow from `set_sign_in`, joining a sign-in in
+     * progress, and returns the session JSON. Optional: the first call
+     * that needs the server signs in by itself.
+     */
+open func signIn()async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_kovlet_ffi_fn_method_kovletclient_sign_in(
+                    self.uniffiClonePointer()
+                    
+                )
+            },
+            pollFunc: ffi_kovlet_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_kovlet_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_kovlet_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeKovletError_lift
+        )
+}
+    
+    /**
      * The device flow. `listener` gets the code to show; resolves once approved.
      */
-open func signInDevice(listener: DeviceCodeListener, machineName: String?, spaceName: String?)async throws  -> String  {
+open func signInDevice(listener: DeviceCodeListener, machineName: String?)async throws  -> String  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_kovlet_ffi_fn_method_kovletclient_sign_in_device(
                     self.uniffiClonePointer(),
-                    FfiConverterTypeDeviceCodeListener_lower(listener),FfiConverterOptionString.lower(machineName),FfiConverterOptionString.lower(spaceName)
+                    FfiConverterTypeDeviceCodeListener_lower(listener),FfiConverterOptionString.lower(machineName)
                 )
             },
             pollFunc: ffi_kovlet_ffi_rust_future_poll_rust_buffer,
@@ -2473,42 +2733,20 @@ open func signOut()async throws   {
         )
 }
     
-open func spacesCreate(name: String, slug: String?)async throws  -> String  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_kovlet_ffi_fn_method_kovletclient_spaces_create(
-                    self.uniffiClonePointer(),
-                    FfiConverterString.lower(name),FfiConverterOptionString.lower(slug)
-                )
-            },
-            pollFunc: ffi_kovlet_ffi_rust_future_poll_rust_buffer,
-            completeFunc: ffi_kovlet_ffi_rust_future_complete_rust_buffer,
-            freeFunc: ffi_kovlet_ffi_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterString.lift,
-            errorHandler: FfiConverterTypeKovletError_lift
-        )
-}
-    
-open func spacesFindOrCreate(name: String)async throws  -> String  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_kovlet_ffi_fn_method_kovletclient_spaces_find_or_create(
-                    self.uniffiClonePointer(),
-                    FfiConverterString.lower(name)
-                )
-            },
-            pollFunc: ffi_kovlet_ffi_rust_future_poll_rust_buffer,
-            completeFunc: ffi_kovlet_ffi_rust_future_complete_rust_buffer,
-            freeFunc: ffi_kovlet_ffi_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterString.lift,
-            errorHandler: FfiConverterTypeKovletError_lift
-        )
+    /**
+     * The person's space this app means by `name`, bound on the server
+     * and created on first use.
+     */
+open func space(name: String) -> KovletDataSpace  {
+    return try!  FfiConverterTypeKovletDataSpace_lift(try! rustCall() {
+    uniffi_kovlet_ffi_fn_method_kovletclient_space(self.uniffiClonePointer(),
+        FfiConverterString.lower(name),$0
+    )
+})
 }
     
     /**
-     * `{"spaces": [...], "requestable", "can_create"}`.
+     * `{"spaces": [...], "offline"?}`.
      */
 open func spacesList()async throws  -> String  {
     return
@@ -2517,27 +2755,6 @@ open func spacesList()async throws  -> String  {
                 uniffi_kovlet_ffi_fn_method_kovletclient_spaces_list(
                     self.uniffiClonePointer()
                     
-                )
-            },
-            pollFunc: ffi_kovlet_ffi_rust_future_poll_rust_buffer,
-            completeFunc: ffi_kovlet_ffi_rust_future_complete_rust_buffer,
-            freeFunc: ffi_kovlet_ffi_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterString.lift,
-            errorHandler: FfiConverterTypeKovletError_lift
-        )
-}
-    
-    /**
-     * `asks_json`: `[{"role": "editor", "suggested_name": "Work"}]`. Resolves
-     * with `{"status", "spaces"}` once the user decides.
-     */
-open func spacesRequestAccess(asksJson: String, listener: UrlListener)async throws  -> String  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_kovlet_ffi_fn_method_kovletclient_spaces_request_access(
-                    self.uniffiClonePointer(),
-                    FfiConverterString.lower(asksJson),FfiConverterTypeUrlListener_lower(listener)
                 )
             },
             pollFunc: ffi_kovlet_ffi_rust_future_poll_rust_buffer,
@@ -2574,6 +2791,17 @@ open func syncOnce(deadlineMs: UInt64)async  -> String  {
             errorHandler: nil
             
         )
+}
+    
+    /**
+     * A table in the person's default space. Works before sign-in.
+     */
+open func table(name: String) -> KovletTable  {
+    return try!  FfiConverterTypeKovletTable_lift(try! rustCall() {
+    uniffi_kovlet_ffi_fn_method_kovletclient_table(self.uniffiClonePointer(),
+        FfiConverterString.lower(name),$0
+    )
+})
 }
     
 
@@ -2635,8 +2863,221 @@ public func FfiConverterTypeKovletClient_lower(_ value: KovletClient) -> UnsafeM
 
 
 /**
+ * A Data Space the app uses: the default space or a named one.
+ */
+public protocol KovletDataSpaceProtocol: AnyObject, Sendable {
+    
+    /**
+     * The space's id, once this device knows it.
+     */
+    func id()  -> String?
+    
+    /**
+     * The name the app gave; nil for the default space.
+     */
+    func name()  -> String?
+    
+    /**
+     * Resolves the space, then opens its replica: in the app's own
+     * database with `store`, else in the built-in store.
+     */
+    func `open`(store: ForeignDataStore?) async throws  -> KovletSpace
+    
+    /**
+     * Binds the space on the server (waiting for a sign-in). Returns
+     * `{"space", "name"?, "default", "created", "offline"?}`.
+     */
+    func resolve() async throws  -> String
+    
+    func table(name: String)  -> KovletTable
+    
+}
+/**
+ * A Data Space the app uses: the default space or a named one.
+ */
+open class KovletDataSpace: KovletDataSpaceProtocol, @unchecked Sendable {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_kovlet_ffi_fn_clone_kovletdataspace(self.pointer, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_kovlet_ffi_fn_free_kovletdataspace(pointer, $0) }
+    }
+
+    
+
+    
+    /**
+     * The space's id, once this device knows it.
+     */
+open func id() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_kovlet_ffi_fn_method_kovletdataspace_id(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * The name the app gave; nil for the default space.
+     */
+open func name() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_kovlet_ffi_fn_method_kovletdataspace_name(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Resolves the space, then opens its replica: in the app's own
+     * database with `store`, else in the built-in store.
+     */
+open func `open`(store: ForeignDataStore?)async throws  -> KovletSpace  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_kovlet_ffi_fn_method_kovletdataspace_open(
+                    self.uniffiClonePointer(),
+                    FfiConverterOptionTypeForeignDataStore.lower(store)
+                )
+            },
+            pollFunc: ffi_kovlet_ffi_rust_future_poll_pointer,
+            completeFunc: ffi_kovlet_ffi_rust_future_complete_pointer,
+            freeFunc: ffi_kovlet_ffi_rust_future_free_pointer,
+            liftFunc: FfiConverterTypeKovletSpace_lift,
+            errorHandler: FfiConverterTypeKovletError_lift
+        )
+}
+    
+    /**
+     * Binds the space on the server (waiting for a sign-in). Returns
+     * `{"space", "name"?, "default", "created", "offline"?}`.
+     */
+open func resolve()async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_kovlet_ffi_fn_method_kovletdataspace_resolve(
+                    self.uniffiClonePointer()
+                    
+                )
+            },
+            pollFunc: ffi_kovlet_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_kovlet_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_kovlet_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeKovletError_lift
+        )
+}
+    
+open func table(name: String) -> KovletTable  {
+    return try!  FfiConverterTypeKovletTable_lift(try! rustCall() {
+    uniffi_kovlet_ffi_fn_method_kovletdataspace_table(self.uniffiClonePointer(),
+        FfiConverterString.lower(name),$0
+    )
+})
+}
+    
+
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKovletDataSpace: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = KovletDataSpace
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> KovletDataSpace {
+        return KovletDataSpace(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: KovletDataSpace) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KovletDataSpace {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: KovletDataSpace, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKovletDataSpace_lift(_ pointer: UnsafeMutableRawPointer) throws -> KovletDataSpace {
+    return try FfiConverterTypeKovletDataSpace.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKovletDataSpace_lower(_ value: KovletDataSpace) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeKovletDataSpace.lower(value)
+}
+
+
+
+
+
+
+/**
  * End-user sign-in for one space and app (`KovletClient::end_users`). Two
- * async entry points keep the mobile binary small (ADR 0017 §1); the Swift
+ * async entry points keep the mobile binary small; the Swift
  * and Kotlin layers give each method its own typed call.
  */
 public protocol KovletEndUsersProtocol: AnyObject, Sendable {
@@ -2670,7 +3111,7 @@ public protocol KovletEndUsersProtocol: AnyObject, Sendable {
 }
 /**
  * End-user sign-in for one space and app (`KovletClient::end_users`). Two
- * async entry points keep the mobile binary small (ADR 0017 §1); the Swift
+ * async entry points keep the mobile binary small; the Swift
  * and Kotlin layers give each method its own typed call.
  */
 open class KovletEndUsers: KovletEndUsersProtocol, @unchecked Sendable {
@@ -3632,6 +4073,214 @@ public func FfiConverterTypeKovletSubscription_lower(_ value: KovletSubscription
 
 
 /**
+ * A table: rows are JSON objects whose `id` is the row key.
+ */
+public protocol KovletTableProtocol: AnyObject, Sendable {
+    
+    /**
+     * Moves a row to the Trash.
+     */
+    func delete(id: String) throws 
+    
+    /**
+     * One row (`{"id", ...fields}`) or nil.
+     */
+    func get(id: String) throws  -> String?
+    
+    /**
+     * Writes a row (a JSON object) and returns its row key: the row's `id`
+     * (an existing row is updated), or a new random one.
+     */
+    func insert(rowJson: String) throws  -> String
+    
+    /**
+     * Calls `listener` with the rows now and after every change.
+     */
+    func live(listener: RowsListener) throws  -> KovletSubscription
+    
+    func name()  -> String
+    
+    /**
+     * The rows, as a JSON array of objects with `id`.
+     */
+    func rows() throws  -> String
+    
+}
+/**
+ * A table: rows are JSON objects whose `id` is the row key.
+ */
+open class KovletTable: KovletTableProtocol, @unchecked Sendable {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_kovlet_ffi_fn_clone_kovlettable(self.pointer, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_kovlet_ffi_fn_free_kovlettable(pointer, $0) }
+    }
+
+    
+
+    
+    /**
+     * Moves a row to the Trash.
+     */
+open func delete(id: String)throws   {try rustCallWithError(FfiConverterTypeKovletError_lift) {
+    uniffi_kovlet_ffi_fn_method_kovlettable_delete(self.uniffiClonePointer(),
+        FfiConverterString.lower(id),$0
+    )
+}
+}
+    
+    /**
+     * One row (`{"id", ...fields}`) or nil.
+     */
+open func get(id: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeKovletError_lift) {
+    uniffi_kovlet_ffi_fn_method_kovlettable_get(self.uniffiClonePointer(),
+        FfiConverterString.lower(id),$0
+    )
+})
+}
+    
+    /**
+     * Writes a row (a JSON object) and returns its row key: the row's `id`
+     * (an existing row is updated), or a new random one.
+     */
+open func insert(rowJson: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeKovletError_lift) {
+    uniffi_kovlet_ffi_fn_method_kovlettable_insert(self.uniffiClonePointer(),
+        FfiConverterString.lower(rowJson),$0
+    )
+})
+}
+    
+    /**
+     * Calls `listener` with the rows now and after every change.
+     */
+open func live(listener: RowsListener)throws  -> KovletSubscription  {
+    return try  FfiConverterTypeKovletSubscription_lift(try rustCallWithError(FfiConverterTypeKovletError_lift) {
+    uniffi_kovlet_ffi_fn_method_kovlettable_live(self.uniffiClonePointer(),
+        FfiConverterTypeRowsListener_lower(listener),$0
+    )
+})
+}
+    
+open func name() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_kovlet_ffi_fn_method_kovlettable_name(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * The rows, as a JSON array of objects with `id`.
+     */
+open func rows()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeKovletError_lift) {
+    uniffi_kovlet_ffi_fn_method_kovlettable_rows(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKovletTable: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = KovletTable
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> KovletTable {
+        return KovletTable(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: KovletTable) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KovletTable {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: KovletTable, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKovletTable_lift(_ pointer: UnsafeMutableRawPointer) throws -> KovletTable {
+    return try FfiConverterTypeKovletTable.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKovletTable_lower(_ value: KovletTable) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeKovletTable.lower(value)
+}
+
+
+
+
+
+
+/**
  * An atomic batch (`KovletSpace::transact`).
  */
 public protocol KovletTransactionProtocol: AnyObject, Sendable {
@@ -4297,185 +4946,6 @@ public func FfiConverterTypeSocketEvents_lower(_ value: SocketEvents) -> UnsafeM
 
 
 
-
-
-/**
- * Grant requests: show the approve URL.
- */
-public protocol UrlListener: AnyObject, Sendable {
-    
-    func onUrl(url: String) 
-    
-}
-/**
- * Grant requests: show the approve URL.
- */
-open class UrlListenerImpl: UrlListener, @unchecked Sendable {
-    fileprivate let pointer: UnsafeMutableRawPointer!
-
-    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public struct NoPointer {
-        public init() {}
-    }
-
-    // TODO: We'd like this to be `private` but for Swifty reasons,
-    // we can't implement `FfiConverter` without making this `required` and we can't
-    // make it `required` without making it `public`.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
-        self.pointer = pointer
-    }
-
-    // This constructor can be used to instantiate a fake object.
-    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
-    //
-    // - Warning:
-    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public init(noPointer: NoPointer) {
-        self.pointer = nil
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
-        return try! rustCall { uniffi_kovlet_ffi_fn_clone_urllistener(self.pointer, $0) }
-    }
-    // No primary constructor declared for this class.
-
-    deinit {
-        guard let pointer = pointer else {
-            return
-        }
-
-        try! rustCall { uniffi_kovlet_ffi_fn_free_urllistener(pointer, $0) }
-    }
-
-    
-
-    
-open func onUrl(url: String)  {try! rustCall() {
-    uniffi_kovlet_ffi_fn_method_urllistener_on_url(self.uniffiClonePointer(),
-        FfiConverterString.lower(url),$0
-    )
-}
-}
-    
-
-}
-
-
-// Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct UniffiCallbackInterfaceUrlListener {
-
-    // Create the VTable using a series of closures.
-    // Swift automatically converts these into C callback functions.
-    //
-    // This creates 1-element array, since this seems to be the only way to construct a const
-    // pointer that we can pass to the Rust code.
-    static let vtable: [UniffiVTableCallbackInterfaceUrlListener] = [UniffiVTableCallbackInterfaceUrlListener(
-        onUrl: { (
-            uniffiHandle: UInt64,
-            url: RustBuffer,
-            uniffiOutReturn: UnsafeMutableRawPointer,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-            let makeCall = {
-                () throws -> () in
-                guard let uniffiObj = try? FfiConverterTypeUrlListener.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return uniffiObj.onUrl(
-                     url: try FfiConverterString.lift(url)
-                )
-            }
-
-            
-            let writeReturn = { () }
-            uniffiTraitInterfaceCall(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn
-            )
-        },
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            let result = try? FfiConverterTypeUrlListener.handleMap.remove(handle: uniffiHandle)
-            if result == nil {
-                print("Uniffi callback interface UrlListener: handle missing in uniffiFree")
-            }
-        }
-    )]
-}
-
-private func uniffiCallbackInitUrlListener() {
-    uniffi_kovlet_ffi_fn_init_callback_vtable_urllistener(UniffiCallbackInterfaceUrlListener.vtable)
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeUrlListener: FfiConverter {
-    fileprivate static let handleMap = UniffiHandleMap<UrlListener>()
-
-    typealias FfiType = UnsafeMutableRawPointer
-    typealias SwiftType = UrlListener
-
-    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> UrlListener {
-        return UrlListenerImpl(unsafeFromRawPointer: pointer)
-    }
-
-    public static func lower(_ value: UrlListener) -> UnsafeMutableRawPointer {
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: handleMap.insert(obj: value))) else {
-            fatalError("Cast to UnsafeMutableRawPointer failed")
-        }
-        return ptr
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UrlListener {
-        let v: UInt64 = try readInt(&buf)
-        // The Rust code won't compile if a pointer won't fit in a UInt64.
-        // We have to go via `UInt` because that's the thing that's the size of a pointer.
-        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
-        if (ptr == nil) {
-            throw UniffiInternalError.unexpectedNullPointer
-        }
-        return try lift(ptr!)
-    }
-
-    public static func write(_ value: UrlListener, into buf: inout [UInt8]) {
-        // This fiddling is because `Int` is the thing that's the same size as a pointer.
-        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
-        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeUrlListener_lift(_ pointer: UnsafeMutableRawPointer) throws -> UrlListener {
-    return try FfiConverterTypeUrlListener.lift(pointer)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeUrlListener_lower(_ value: UrlListener) -> UnsafeMutableRawPointer {
-    return FfiConverterTypeUrlListener.lower(value)
-}
-
-
-
-
 /**
  * How to build a client.
  */
@@ -4490,7 +4960,9 @@ public struct ClientConfig {
      */
     public var consoleUrl: String?
     /**
-     * Where the SQLite bookkeeping, the built-in store and staged files live.
+     * Where the SQLite bookkeeping, the built-in store and staged files
+     * live. Default on desktops: `kovlet/<app name>` in the platform's data
+     * directory; iOS and Android pass the app's own.
      */
     public var dataDir: String?
     /**
@@ -4498,15 +4970,25 @@ public struct ClientConfig {
      */
     public var memory: Bool
     /**
-     * Pin the sync protocol (1 or 2). Default: 2, falling back to 1 for a
-     * day when the server refuses it.
-     */
-    public var `protocol`: UInt32?
-    /**
-     * A machine session acts as this end user over protocol 2 (needs the
-     * grant's `impersonate` flag).
+     * A machine session acts as this end user (needs the grant's
+     * `impersonate` flag).
      */
     public var asEndUser: String?
+    /**
+     * What the app is for, in one plain sentence (at most 280 characters).
+     * Sent at sign-in as `app_purpose` (ADR 0035 §2). It's optional.
+     */
+    public var purpose: String?
+    /**
+     * The tool that built the app, e.g. `claude-code` or `cursor` (at most
+     * 64 characters). Sent at sign-in as `built_with` (ADR 0035 §2).
+     */
+    public var builtWith: String?
+    /**
+     * Whether the first call that needs the server signs in by itself
+     * (default true), with the flow from `set_sign_in`.
+     */
+    public var autoSignIn: Bool?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4518,26 +5000,38 @@ public struct ClientConfig {
          * Default `https://kovlet.com` (consent, `/activate`).
          */consoleUrl: String?, 
         /**
-         * Where the SQLite bookkeeping, the built-in store and staged files live.
+         * Where the SQLite bookkeeping, the built-in store and staged files
+         * live. Default on desktops: `kovlet/<app name>` in the platform's data
+         * directory; iOS and Android pass the app's own.
          */dataDir: String?, 
         /**
          * Keep everything in memory (tests).
          */memory: Bool, 
         /**
-         * Pin the sync protocol (1 or 2). Default: 2, falling back to 1 for a
-         * day when the server refuses it.
-         */`protocol`: UInt32? = nil, 
+         * A machine session acts as this end user (needs the grant's
+         * `impersonate` flag).
+         */asEndUser: String? = nil, 
         /**
-         * A machine session acts as this end user over protocol 2 (needs the
-         * grant's `impersonate` flag).
-         */asEndUser: String? = nil) {
+         * What the app is for, in one plain sentence (at most 280 characters).
+         * Sent at sign-in as `app_purpose` (ADR 0035 §2). It's optional.
+         */purpose: String? = nil, 
+        /**
+         * The tool that built the app, e.g. `claude-code` or `cursor` (at most
+         * 64 characters). Sent at sign-in as `built_with` (ADR 0035 §2).
+         */builtWith: String? = nil, 
+        /**
+         * Whether the first call that needs the server signs in by itself
+         * (default true), with the flow from `set_sign_in`.
+         */autoSignIn: Bool? = nil) {
         self.appName = appName
         self.baseUrl = baseUrl
         self.consoleUrl = consoleUrl
         self.dataDir = dataDir
         self.memory = memory
-        self.`protocol` = `protocol`
         self.asEndUser = asEndUser
+        self.purpose = purpose
+        self.builtWith = builtWith
+        self.autoSignIn = autoSignIn
     }
 }
 
@@ -4563,10 +5057,16 @@ extension ClientConfig: Equatable, Hashable {
         if lhs.memory != rhs.memory {
             return false
         }
-        if lhs.`protocol` != rhs.`protocol` {
+        if lhs.asEndUser != rhs.asEndUser {
             return false
         }
-        if lhs.asEndUser != rhs.asEndUser {
+        if lhs.purpose != rhs.purpose {
+            return false
+        }
+        if lhs.builtWith != rhs.builtWith {
+            return false
+        }
+        if lhs.autoSignIn != rhs.autoSignIn {
             return false
         }
         return true
@@ -4578,8 +5078,10 @@ extension ClientConfig: Equatable, Hashable {
         hasher.combine(consoleUrl)
         hasher.combine(dataDir)
         hasher.combine(memory)
-        hasher.combine(`protocol`)
         hasher.combine(asEndUser)
+        hasher.combine(purpose)
+        hasher.combine(builtWith)
+        hasher.combine(autoSignIn)
     }
 }
 
@@ -4597,8 +5099,10 @@ public struct FfiConverterTypeClientConfig: FfiConverterRustBuffer {
                 consoleUrl: FfiConverterOptionString.read(from: &buf), 
                 dataDir: FfiConverterOptionString.read(from: &buf), 
                 memory: FfiConverterBool.read(from: &buf), 
-                protocol: FfiConverterOptionUInt32.read(from: &buf), 
-                asEndUser: FfiConverterOptionString.read(from: &buf)
+                asEndUser: FfiConverterOptionString.read(from: &buf), 
+                purpose: FfiConverterOptionString.read(from: &buf), 
+                builtWith: FfiConverterOptionString.read(from: &buf), 
+                autoSignIn: FfiConverterOptionBool.read(from: &buf)
         )
     }
 
@@ -4608,8 +5112,10 @@ public struct FfiConverterTypeClientConfig: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.consoleUrl, into: &buf)
         FfiConverterOptionString.write(value.dataDir, into: &buf)
         FfiConverterBool.write(value.memory, into: &buf)
-        FfiConverterOptionUInt32.write(value.`protocol`, into: &buf)
         FfiConverterOptionString.write(value.asEndUser, into: &buf)
+        FfiConverterOptionString.write(value.purpose, into: &buf)
+        FfiConverterOptionString.write(value.builtWith, into: &buf)
+        FfiConverterOptionBool.write(value.autoSignIn, into: &buf)
     }
 }
 
@@ -4971,8 +5477,8 @@ extension KovletError: Foundation.LocalizedError {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
-    typealias SwiftType = UInt32?
+fileprivate struct FfiConverterOptionBool: FfiConverterRustBuffer {
+    typealias SwiftType = Bool?
 
     public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
         guard let value = value else {
@@ -4980,13 +5486,13 @@ fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
             return
         }
         writeInt(&buf, Int8(1))
-        FfiConverterUInt32.write(value, into: &buf)
+        FfiConverterBool.write(value, into: &buf)
     }
 
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
-        case 1: return try FfiConverterUInt32.read(from: &buf)
+        case 1: return try FfiConverterBool.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -5347,6 +5853,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_kovlet_ffi_checksum_method_foreignsecretstore_delete() != 34084) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_kovlet_ffi_checksum_method_foreignsignin_sign_in() != 64835) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_kovlet_ffi_checksum_method_foreignsocket_send() != 62597) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5359,16 +5868,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_kovlet_ffi_checksum_method_foreigntransport_open_socket() != 18483) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_kovlet_ffi_checksum_method_kovletclient_end_users() != 62837) {
+    if (uniffi_kovlet_ffi_checksum_method_kovletclient_default_space() != 38651) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_kovlet_ffi_checksum_method_kovletclient_end_users() != 44179) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_kovlet_ffi_checksum_method_kovletclient_is_signed_in() != 10360) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_kovlet_ffi_checksum_method_kovletclient_open() != 45600) {
+    if (uniffi_kovlet_ffi_checksum_method_kovletclient_open() != 30572) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_kovlet_ffi_checksum_method_kovletclient_open_query() != 55352) {
+    if (uniffi_kovlet_ffi_checksum_method_kovletclient_open_query() != 52864) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_kovlet_ffi_checksum_method_kovletclient_pause() != 41644) {
@@ -5392,7 +5904,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_kovlet_ffi_checksum_method_kovletclient_set_listener() != 48439) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_kovlet_ffi_checksum_method_kovletclient_sign_in_device() != 29241) {
+    if (uniffi_kovlet_ffi_checksum_method_kovletclient_set_sign_in() != 60878) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_kovlet_ffi_checksum_method_kovletclient_sign_in() != 52715) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_kovlet_ffi_checksum_method_kovletclient_sign_in_device() != 7687) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_kovlet_ffi_checksum_method_kovletclient_sign_in_machine_key() != 53910) {
@@ -5404,22 +5922,34 @@ private let initializationResult: InitializationResult = {
     if (uniffi_kovlet_ffi_checksum_method_kovletclient_sign_out() != 47511) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_kovlet_ffi_checksum_method_kovletclient_spaces_create() != 50793) {
+    if (uniffi_kovlet_ffi_checksum_method_kovletclient_space() != 38239) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_kovlet_ffi_checksum_method_kovletclient_spaces_find_or_create() != 55165) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_kovlet_ffi_checksum_method_kovletclient_spaces_list() != 1377) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_kovlet_ffi_checksum_method_kovletclient_spaces_request_access() != 17588) {
+    if (uniffi_kovlet_ffi_checksum_method_kovletclient_spaces_list() != 61144) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_kovlet_ffi_checksum_method_kovletclient_status_json() != 45249) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_kovlet_ffi_checksum_method_kovletclient_sync_once() != 54674) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_kovlet_ffi_checksum_method_kovletclient_table() != 47859) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_kovlet_ffi_checksum_method_kovletdataspace_id() != 39284) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_kovlet_ffi_checksum_method_kovletdataspace_name() != 49135) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_kovlet_ffi_checksum_method_kovletdataspace_open() != 43242) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_kovlet_ffi_checksum_method_kovletdataspace_resolve() != 33362) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_kovlet_ffi_checksum_method_kovletdataspace_table() != 20661) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_kovlet_ffi_checksum_method_kovletendusers_call() != 53393) {
@@ -5518,6 +6048,24 @@ private let initializationResult: InitializationResult = {
     if (uniffi_kovlet_ffi_checksum_method_kovletsubscription_cancel() != 43839) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_kovlet_ffi_checksum_method_kovlettable_delete() != 52258) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_kovlet_ffi_checksum_method_kovlettable_get() != 45306) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_kovlet_ffi_checksum_method_kovlettable_insert() != 49660) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_kovlet_ffi_checksum_method_kovlettable_live() != 1893) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_kovlet_ffi_checksum_method_kovlettable_name() != 3575) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_kovlet_ffi_checksum_method_kovlettable_rows() != 40346) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_kovlet_ffi_checksum_method_kovlettransaction_id() != 4636) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5542,9 +6090,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_kovlet_ffi_checksum_method_socketevents_on_text() != 59476) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_kovlet_ffi_checksum_method_urllistener_on_url() != 36041) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_kovlet_ffi_checksum_constructor_kovletclient_new() != 37546) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5554,11 +6099,11 @@ private let initializationResult: InitializationResult = {
     uniffiCallbackInitForeignDataStore()
     uniffiCallbackInitForeignDeviceKey()
     uniffiCallbackInitForeignSecretStore()
+    uniffiCallbackInitForeignSignIn()
     uniffiCallbackInitForeignSocket()
     uniffiCallbackInitForeignTransport()
     uniffiCallbackInitQueryListener()
     uniffiCallbackInitRowsListener()
-    uniffiCallbackInitUrlListener()
     return InitializationResult.ok
 }()
 

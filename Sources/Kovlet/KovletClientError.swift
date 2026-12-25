@@ -3,7 +3,7 @@ import KovletFFI
 
 /// Every error the Kovlet core reports, decoded from `KovletError.Failed(code:reason:json:)`.
 ///
-/// `code` is a protocol error code (PROTOCOL.md §12) or a client-side one
+/// `code` is a protocol error code (https://kovlet.com/docs/protocol §12) or a client-side one
 /// (`network`, `storage`, `config`, `invalid_json`, `cancelled`, …).
 public struct KovletClientError: Error, LocalizedError, Codable, Sendable, Equatable {
     public var code: String

@@ -41,7 +41,7 @@ public struct SpaceStatus: Codable, Sendable, Equatable {
     }
 }
 
-/// The client's status: one shape on every platform (ADR 0017 §3).
+/// The client's status: one shape on every platform.
 public struct Status: Codable, Sendable, Equatable {
     public var state: SyncState
     public var pending: Int
@@ -63,7 +63,7 @@ public enum Event: Codable, Sendable, Equatable {
     case rejected(spaceId: String, error: KovletClientError)
     /// A session error (`forbidden`, `schema_proposal_required`, an apply failure, …).
     case error(spaceId: String?, error: KovletClientError)
-    /// The workspace's usage, from the first frame that answers hello.
+    /// The workspace's usage, from the first page of a space's first result.
     case usage(spaceId: String, usage: [JSONValue])
     /// `quota_near` warnings from an ack.
     case quota(spaceId: String, warnings: [JSONValue])
@@ -171,77 +171,43 @@ public struct SpaceInfo: Codable, Sendable, Equatable, Identifiable {
 /// `spaces.list()`: the spaces this app can reach.
 public struct SpaceList: Codable, Sendable, Equatable {
     public var spaces: [SpaceInfo]
-    /// How many of the user's other spaces the app could ask for.
-    public var requestable: Int
-    public var canCreate: Bool
-    public var createBlocked: JSONValue?
     /// True when the server couldn't be reached and this is the last list the client saw.
     public var offline: Bool
 
-    enum CodingKeys: String, CodingKey {
-        case spaces, requestable, offline
-        case canCreate = "can_create"
-        case createBlocked = "create_blocked"
-    }
+    enum CodingKeys: String, CodingKey { case spaces, offline }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         spaces = try c.decode([SpaceInfo].self, forKey: .spaces)
-        requestable = try c.decodeIfPresent(Int.self, forKey: .requestable) ?? 0
-        canCreate = try c.decodeIfPresent(Bool.self, forKey: .canCreate) ?? false
-        createBlocked = try c.decodeIfPresent(JSONValue.self, forKey: .createBlocked)
         offline = try c.decodeIfPresent(Bool.self, forKey: .offline) ?? false
     }
 }
 
-/// One ask in `spaces.requestAccess(...)`.
-public struct AccessAsk: Codable, Sendable, Equatable {
-    /// `viewer` or `editor`.
-    public var role: String
-    public var slot: String?
-    public var spaceId: String?
-    public var suggestedName: String?
-
-    public init(role: String = "editor", slot: String? = nil, spaceId: String? = nil, suggestedName: String? = nil) {
-        self.role = role
-        self.slot = slot
-        self.spaceId = spaceId
-        self.suggestedName = suggestedName
-    }
+/// `DataSpace.resolve()`: the space an app means by a name, or its default space.
+public struct BoundSpace: Codable, Sendable, Equatable {
+    public var space: SpaceInfo
+    /// The name the app asked for; nil for the default space.
+    public var name: String?
+    /// Whether this is the person's default space.
+    public var isDefault: Bool
+    /// Whether this call created the space.
+    public var created: Bool
+    /// True when the server couldn't be reached and this is the binding the device saw last.
+    public var offline: Bool
 
     enum CodingKeys: String, CodingKey {
-        case role, slot
-        case spaceId = "space_id"
-        case suggestedName = "suggested_name"
-    }
-}
-
-/// How a grant request ended.
-public struct GrantResult: Codable, Sendable, Equatable {
-    /// `approved`, `denied` or `expired`.
-    public var status: String
-    public var spaces: [Granted]
-
-    public struct Granted: Codable, Sendable, Equatable {
-        public var spaceId: String
-        public var name: String?
-        public var role: String?
-        public var slot: String?
-        public var created: Bool?
-
-        enum CodingKeys: String, CodingKey {
-            case name, role, slot, created
-            case spaceId = "space_id"
-        }
+        case space, name, created, offline
+        case isDefault = "default"
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        status = try c.decode(String.self, forKey: .status)
-        spaces = try c.decodeIfPresent([Granted].self, forKey: .spaces) ?? []
+        space = try c.decode(SpaceInfo.self, forKey: .space)
+        name = try c.decodeIfPresent(String.self, forKey: .name)
+        isDefault = try c.decodeIfPresent(Bool.self, forKey: .isDefault) ?? false
+        created = try c.decodeIfPresent(Bool.self, forKey: .created) ?? false
+        offline = try c.decodeIfPresent(Bool.self, forKey: .offline) ?? false
     }
-
-    enum CodingKeys: String, CodingKey { case status, spaces }
 }
 
 /// A device code to show the user (device flow).
@@ -271,19 +237,8 @@ public struct Session: Codable, Sendable, Equatable {
     public var deviceBound: Bool
     /// Access-token expiry, in milliseconds since the epoch (refreshed automatically).
     public var expiresAtMs: UInt64
-    /// What a PKCE sign-in granted, per slot.
-    public var spaces: [String: SlotGrant]
-    /// Set while an end user of a public app is signed in (ADR 0021 §2).
+    /// Set while an end user of a public app is signed in.
     public var endUser: EndUserSession?
-
-    public struct SlotGrant: Codable, Sendable, Equatable {
-        public var spaceId: String
-        public var role: String?
-        enum CodingKeys: String, CodingKey {
-            case role
-            case spaceId = "space_id"
-        }
-    }
 
     enum CodingKeys: String, CodingKey {
         case clientId = "client_id"
@@ -292,7 +247,6 @@ public struct Session: Codable, Sendable, Equatable {
         case workspaceId = "workspace_id"
         case deviceBound = "device_bound"
         case expiresAtMs = "expires_at"
-        case spaces
         case endUser = "end_user"
     }
 
@@ -304,7 +258,6 @@ public struct Session: Codable, Sendable, Equatable {
         workspaceId = try c.decodeIfPresent(String.self, forKey: .workspaceId) ?? ""
         deviceBound = try c.decodeIfPresent(Bool.self, forKey: .deviceBound) ?? false
         expiresAtMs = try c.decodeIfPresent(UInt64.self, forKey: .expiresAtMs) ?? 0
-        spaces = try c.decodeIfPresent([String: SlotGrant].self, forKey: .spaces) ?? [:]
         endUser = try c.decodeIfPresent(EndUserSession.self, forKey: .endUser)
     }
 }

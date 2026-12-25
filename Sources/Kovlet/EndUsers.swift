@@ -1,7 +1,7 @@
 import Foundation
 import KovletFFI
 
-/// End-user sign-in for a public app (ADR 0021 §2): people without a Kovlet
+/// End-user sign-in for a public app: people without a Kovlet
 /// account, in one Data Space's directory. Get it with `kovlet.endUsers(spaceId:appId:)`.
 ///
 ///     let auth = kovlet.endUsers(spaceId: spaceId, appId: "app_…")
@@ -11,8 +11,8 @@ import KovletFFI
 ///     let mine = try space.subscribe(["todos": [:]])
 ///
 /// The session is bound to the device key, refreshes by itself and is valid
-/// for that one space. While an end user is signed in, the client syncs over
-/// protocol 2 with query subscriptions: the space's rules decide which rows
+/// for that one space. While an end user is signed in, the client syncs with
+/// query subscriptions: the space's rules decide which rows
 /// arrive and which writes are accepted. `signOut()` forgets every open
 /// space's synced rows and queued writes, so the next person starts clean.
 public struct EndUsers: Sendable {

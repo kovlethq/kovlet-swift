@@ -1,7 +1,7 @@
 import Foundation
 import KovletFFI
 
-/// The core's HTTP and WebSocket I/O over `URLSession` (ADR 0017 §1). Apple
+/// The core's HTTP and WebSocket I/O over `URLSession`. Apple
 /// builds of the core have no Rust transport, so `KovletClient` always passes one.
 ///
 /// - Never follows redirects: the core reads `Location` itself.
